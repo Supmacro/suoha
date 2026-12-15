@@ -1,4 +1,4 @@
-import http from 'node:http';
+import {createAPI} from './apps/server/api.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -221,6 +221,7 @@ async function scanOnce() {
     state.meta.sources = data.sources;
     state.lastError = null;
     state.ready = true;
+    research.refresh();
 
     if (resetFeed) {
       state.sparkFetchedAt = 0;
@@ -258,6 +259,7 @@ async function refreshThemesLoop() {
     for (const ev of state.feed) {
       Object.assign(ev, tagFields(themeService.getEventTag(ev.code)));
     }
+    research.refresh(true);
     broadcast({ type: 'themes', ...buildThemesPayload() });
   }
   const delay = ok ? (state.session?.isLive ? 12_000 : 60_000) : 10_000;
@@ -536,6 +538,7 @@ async function serveStatic(req, res, url) {
   } catch {
     res.writeHead(400); res.end('Bad Request'); return;
   }
+  if (pathname === '/research/') pathname = '/research/index.html';
   if (pathname === '/') pathname = '/index.html';
   const filePath = path.resolve(PUBLIC_DIR, `.${pathname}`);
   if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== PUBLIC_DIR) {
@@ -558,7 +561,10 @@ async function serveStatic(req, res, url) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
+const research = createAPI(state, themeService, broadcast);
+research.app.setNotFoundHandler(async (request, reply) => {
+  reply.hijack();
+  const req = request.raw, res = reply.raw;
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -583,6 +589,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+await research.app.ready();
+const server = research.app.server;
 server.requestTimeout = 0;
 server.headersTimeout = 30_000;
 server.keepAliveTimeout = 65_000;

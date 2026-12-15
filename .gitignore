@@ -4,3 +4,11 @@ node_modules/
 *.log
 .env
 .env.*
+
+/data/
+/public/research/
+/apps/mobile/android/
+/apps/mobile/ios/
+
+/.mobile-build/
+/dist-mobile/

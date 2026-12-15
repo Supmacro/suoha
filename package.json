@@ -1,16 +1,27 @@
 {
   "name": "ashare-pulse",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "A股短线精灵 · 全市场实时异动雷达",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check lib/market.js && node --check lib/engine.js && node --check lib/analytics.js && node --check lib/session.js && node --check lib/themes.js && node --check lib/kline.js && node --check lib/flow.js && node --check public/app.js",
-    "test": "node test/engine.test.mjs && node test/theme.test.mjs && node test/kline.test.mjs && node test/flow.test.mjs"
+    "check": "node --check server.js && node --check lib/market.js && node --check lib/engine.js && node --check lib/analytics.js && node --check lib/session.js && node --check lib/themes.js && node --check lib/kline.js && node --check lib/flow.js && node --check public/app.js && tsc --noEmit",
+    "test": "node test/engine.test.mjs && node test/theme.test.mjs && node test/kline.test.mjs && node test/flow.test.mjs && node --test test/v2.test.mjs",
+    "build": "pnpm --filter @suoha/web build",
+    "prestart": "pnpm run build",
+    "mobile": "pnpm run build && cd apps/mobile && node setup.mjs",
+    "test:browser": "node test/browser.mjs",
+    "mobile:ios": "pnpm run mobile && node apps/mobile/ios-export.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "@types/node": "^24.0.0",
+    "playwright": "^1.56.0",
+    "prettier": "^3.5.0"
   }
 }

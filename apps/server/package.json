@@ -1,0 +1,1 @@
+{"name":"@suoha/server","private":true,"type":"module","dependencies":{"fastify":"^5.0.0"}}

@@ -1,29 +1,17 @@
 # 短线精灵 · A-SHARE PULSE
 
-实时 A 股全市场异动雷达。零依赖 Node.js 服务端 + 原生前端，盘中每 3 秒扫描沪深北全市场约 5,500 只标的，自动捕捉涨停封板、炸板、急速拉升、高台跳水、大笔买卖、主力资金异动等信号，并通过 SSE 实时推送到浏览器。
+实时 A 股全市场异动雷达。Node.js 服务端 + 原生雷达 + Vue 研究工作台，盘中每 3 秒扫描沪深北全市场约 5,500 只标的，自动捕捉涨停封板、炸板、急速拉升、高台跳水、大笔买卖、主力资金异动等信号，并通过 SSE 实时推送到浏览器。
 
 ## 快速开始
 
-环境要求：Node.js ≥ 20（本项目在 Node 22 下开发，无需安装任何 npm 依赖）。
+使用 Node.js 24 和 pnpm 12。在仓库根目录执行以下命令。
 
-```bash
-cd "/Users/zhangkun/WorkBuddy AI/2026-12-15-15-30-38"
-npm start
-# 打开 http://localhost:8686
+```sh
+pnpm install --frozen-lockfile
+pnpm start
 ```
 
-可选环境变量：
-
-```bash
-PORT=9000 HOST=0.0.0.0 npm start   # 修改端口 / 允许局域网访问
-```
-
-其他命令：
-
-```bash
-npm run check   # 后端与前端 JS 语法检查
-npm test        # 单元测试：信号引擎 / 题材 / 筹码峰 / 资金分析
-```
+打开 [研究工作台](http://127.0.0.1:8686/research/) 或 [原异动雷达](http://127.0.0.1:8686/)。首次启动会构建 Web 资源。使用 pnpm run check 和 pnpm test 检查代码。移动端、运行参数和数据边界见 [V2 运行说明](docs/runtime.md)，[原会话方案](docs/V2-design.md) 描述完整目标。
 
 ## 功能
 
