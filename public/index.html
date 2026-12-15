@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2efe6">
+  <meta name="description" content="短线精灵 · A股全市场实时异动雷达：3 秒级扫描，捕捉涨停封板、炸板、急速拉升、高台跳水、大笔买卖与主力资金异动。">
+  <title>短线精灵 · A股全市场异动雷达</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23171b1e'/%3E%3Cpath d='M10 34h11l5-14 9 28 6-18 4 8h9' fill='none' stroke='%23ff6b52' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="46" height="46" fill="none">
+            <rect width="48" height="48" rx="14" fill="#171b1e"/>
+            <path d="M8 26h8.5l3.8-10.5 7 22 4.8-14 3 7H40" stroke="#ff6b52" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="40" cy="30.5" r="2.6" fill="#f7f2e7"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <div class="brand-title">
+            <h1>短线精灵</h1>
+            <span class="brand-en">A-SHARE PULSE</span>
+          </div>
+          <p class="brand-sub">全市场实时异动雷达 · 盘中 3 秒级扫描</p>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="clock-block">
+          <div class="clock-time" id="clockTime">--:--:--</div>
+          <div class="clock-date" id="clockDate">北京时间 · 连接中</div>
+        </div>
+        <div class="session-block">
+          <div class="session-pill" id="sessionPill" data-tone="loading">
+            <span class="session-dot"></span>
+            <span id="sessionLabel">连接中</span>
+          </div>
+          <div class="session-sub" id="sessionSub">正在连接行情服务…</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="top-btn" id="soundBtn" type="button" aria-pressed="false" title="开启或关闭高强度异动提示音">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          <span id="soundLabel">提示音 关</span>
+        </button>
+        <button class="top-btn" id="analysisBtn" type="button" title="指定个股分析：主力资金与暗盘资金">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l3.5-4 3 2.5L19 7"/><path d="M15 7h4v4"/></svg>
+          <span>个股分析</span>
+        </button>
+        <button class="top-btn" id="helpBtn" type="button" title="查看信号口径与数据说明">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.2 1.8c-.9.7-1.8 1.2-1.8 2.7"/><circle cx="12" cy="17.3" r=".7" fill="currentColor" stroke="none"/></svg>
+          <span>信号说明</span>
+        </button>
+        <button class="top-btn icon-only" id="refreshBtn" type="button" title="重新同步行情" aria-label="重新同步行情">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="index-strip" id="indexStrip" aria-label="主要指数">
+      <div class="index-skeleton"></div>
+      <div class="index-skeleton"></div>
+      <div class="index-skeleton"></div>
+      <div class="index-skeleton"></div>
+      <div class="index-skeleton"></div>
+      <div class="index-skeleton"></div>
+    </section>
+
+    <div class="conn-banner" id="connBanner" hidden>
+      <span class="conn-dot"></span>
+      <span id="connText">实时连接已断开，正在自动重连…</span>
+    </div>
+
+    <main class="dashboard">
+      <section class="pulse-card card" aria-label="盘面温度">
+        <div class="pulse-head">
+          <div>
+            <span class="eyebrow">MARKET PULSE</span>
+            <h2>盘面温度</h2>
+          </div>
+          <div class="pulse-updated" id="pulseUpdated">等待行情数据…</div>
+        </div>
+        <div class="pulse-body">
+          <div class="sentiment-block" id="sentimentBlock">
+            <div class="gauge-wrap">
+              <svg viewBox="0 0 220 122" class="gauge-svg" aria-hidden="true">
+                <path class="gauge-track" d="M 30 102 A 80 80 0 0 1 190 102" pathLength="100"/>
+                <path class="gauge-value" id="gaugeValue" d="M 30 102 A 80 80 0 0 1 190 102" pathLength="100"/>
+                <g class="gauge-ticks">
+                  <line x1="30" y1="102" x2="22" y2="102"/>
+                  <line x1="110" y1="22" x2="110" y2="14"/>
+                  <line x1="190" y1="102" x2="198" y2="102"/>
+                </g>
+              </svg>
+              <div class="gauge-center">
+                <strong id="sentimentScore">--</strong>
+                <span class="gauge-label" id="sentimentLabel">等待数据</span>
+              </div>
+            </div>
+            <div class="gauge-scale"><span>冰点 0</span><span>震荡 50</span><span>炽热 100</span></div>
+            <div class="gauge-components">
+              <div><span>家数得分</span><b id="compBreadth">--</b></div>
+              <div><span>涨跌停得分</span><b id="compLimit">--</b></div>
+              <div><span>涨幅得分</span><b id="compMomentum">--</b></div>
+            </div>
+          </div>
+
+          <div class="breadth-block">
+            <div class="breadth-top">
+              <div class="bt-item up"><span>上涨家数</span><strong id="upCount">--</strong></div>
+              <div class="bt-item flat"><span>平盘</span><strong id="flatCount">--</strong></div>
+              <div class="bt-item down"><span>下跌家数</span><strong id="downCount">--</strong></div>
+            </div>
+            <div class="breadth-bar" id="breadthBar" role="img" aria-label="涨跌家数分布">
+              <span class="seg seg-up" id="segUp" style="width:33.33%"></span>
+              <span class="seg seg-flat" id="segFlat" style="width:33.33%"></span>
+              <span class="seg seg-down" id="segDown" style="width:33.34%"></span>
+            </div>
+            <div class="breadth-meta">
+              <span><i class="dot dot-up"></i>涨停 <b id="limitUpCount">--</b></span>
+              <span><i class="dot dot-down"></i>跌停 <b id="limitDownCount">--</b></span>
+              <span><i class="dot dot-up-soft"></i>涨超5% <b id="up5Count">--</b></span>
+              <span><i class="dot dot-down-soft"></i>跌超5% <b id="down5Count">--</b></span>
+            </div>
+            <p class="breadth-note">涨跌分布覆盖沪深北全市场活跃标的；涨跌停按板块涨跌幅限制与 ST 规则逐只判定。</p>
+          </div>
+
+          <div class="pulse-stats">
+            <div class="stat">
+              <div class="stat-top"><span>两市成交额</span><strong id="totalAmount">--</strong></div>
+              <em>全市场快照合计</em>
+            </div>
+            <div class="stat">
+              <div class="stat-top"><span>主力净流入</span><strong id="totalMainInflow">--</strong></div>
+              <em>腾讯口径 · 覆盖标的合计</em>
+            </div>
+            <div class="stat">
+              <div class="stat-top"><span>量比 &gt; 2 家数</span><strong id="highVolCount">--</strong></div>
+              <em>盘中放量活跃度</em>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="theme-card card" aria-label="短线题材资金流">
+        <div class="theme-head">
+          <div class="theme-title">
+            <span class="eyebrow">THEME FLOW</span>
+            <h2>短线题材 · 资金流向 <span class="theme-note" id="themeMeta">概念板块 · 腾讯口径</span></h2>
+          </div>
+          <div class="theme-tools">
+            <div class="theme-tabs" id="themeTabs" role="tablist" aria-label="题材排序">
+              <button class="ttab active" data-sort="heat" type="button" role="tab" aria-selected="true">热度榜</button>
+              <button class="ttab" data-sort="inflow" type="button" role="tab" aria-selected="false">净流入</button>
+              <button class="ttab" data-sort="outflow" type="button" role="tab" aria-selected="false">净流出</button>
+              <button class="ttab" data-sort="pct" type="button" role="tab" aria-selected="false">涨幅榜</button>
+            </div>
+            <button class="tool-btn theme-all-btn" id="themeAllBtn" type="button">全部题材 <span id="themeAllCount">--</span></button>
+          </div>
+        </div>
+        <div class="theme-grid" id="themeGrid">
+          <div class="theme-skeleton"></div>
+          <div class="theme-skeleton"></div>
+          <div class="theme-skeleton"></div>
+          <div class="theme-skeleton"></div>
+          <div class="theme-skeleton"></div>
+          <div class="theme-skeleton"></div>
+        </div>
+        <div class="theme-footnote">
+          <span>主力净流入为腾讯概念板块口径；净占比 = 主力净流入 ÷ 成交额；热度综合涨幅、资金净占比、5 日涨幅与活跃度。点击卡片查看成分股与资金流明细。</span>
+          <button class="text-btn" id="themeHelpBtn" type="button">口径说明</button>
+        </div>
+      </section>
+
+      <div class="content-grid">
+        <section class="feed-card card" aria-label="实时异动流">
+          <div class="feed-inner">
+          <div class="feed-head">
+            <div class="feed-title">
+              <span class="eyebrow">LIVE TAPE</span>
+              <h2>实时异动流 <span class="feed-count" id="feedCount">-- 条</span></h2>
+            </div>
+            <div class="feed-tools">
+              <div class="feed-mode" id="feedMode" data-mode="loading">
+                <span class="live-dot"></span>
+                <span id="feedModeText">连接中</span>
+              </div>
+              <button class="tool-btn" id="pauseBtn" type="button">暂停</button>
+            </div>
+          </div>
+
+          <div class="feed-controls">
+            <div class="filter-chips" id="filterChips" role="tablist" aria-label="异动分组筛选"></div>
+            <div class="feed-controls-right">
+              <button class="chip toggle-chip" id="highOnlyChip" type="button" aria-pressed="false" title="仅显示强度 ≥ 80 的异动">
+                <span class="chip-star">✦</span> 高强度 ≥ 80
+              </button>
+              <div class="feed-search">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+                <input id="feedSearch" type="search" placeholder="搜索代码 / 名称" autocomplete="off" aria-label="搜索异动股票">
+              </div>
+            </div>
+          </div>
+
+          <div class="active-filter" id="activeFilter" hidden>
+            <span id="activeFilterText"></span>
+            <button type="button" id="clearTypeFilter">清除筛选 ×</button>
+          </div>
+
+          <div class="feed-table-shell">
+            <button class="new-pill" id="newPill" type="button" hidden>↑ 有 <b id="newPillCount">0</b> 条新异动 · 点击查看</button>
+            <div class="feed-table-wrap" id="feedWrap">
+              <div class="feed-table-head" id="feedHead">
+                <span class="col-time">时间</span>
+                <span class="col-stock">股票</span>
+                <span class="col-signal">异动信号</span>
+                <span class="col-price">现价</span>
+                <span class="col-pct">涨跌幅</span>
+                <span class="col-amount">成交额</span>
+                <span class="col-ratio">换手 / 量比</span>
+                <span class="col-flow">主力净流入</span>
+              </div>
+              <div class="feed-list" id="feedList"></div>
+              <div class="feed-empty" id="feedEmpty" hidden>
+                <div class="empty-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg>
+                </div>
+                <h4 id="emptyTitle">暂无符合条件的异动</h4>
+                <p id="emptyDesc">试试切换筛选条件，或等待下一轮全市场扫描。</p>
+                <button class="ghost-btn" id="emptyReset" type="button" hidden>重置筛选</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="feed-footer">
+            <button class="more-btn" id="moreBtn" type="button" hidden>加载更多</button>
+            <span class="feed-hint">点击任意一行，查看分时走势与该股今日异动记录</span>
+            <span class="feed-scan" id="feedScanInfo">--</span>
+          </div>
+          </div>
+        </section>
+
+        <aside class="sidebar">
+          <section class="side-card card radar-card" aria-label="异动雷达">
+            <div class="side-head">
+              <div>
+                <span class="eyebrow">RADAR</span>
+                <h3>异动雷达</h3>
+              </div>
+              <span class="side-note" id="radarTotal">今日 0 条</span>
+            </div>
+            <div class="radar-split" id="radarSplit"></div>
+            <div class="radar-list" id="radarList"></div>
+            <button class="radar-more" id="radarMore" type="button" hidden></button>
+          </section>
+
+          <section class="side-card card hot-card" aria-label="热门异动股">
+            <div class="side-head">
+              <div>
+                <span class="eyebrow">ACTIVE NAMES</span>
+                <h3>热门异动股</h3>
+              </div>
+              <span class="side-note">按信号强度排序</span>
+            </div>
+            <div class="hot-list" id="hotList"></div>
+          </section>
+
+          <section class="side-card card watch-card" aria-label="自选监控">
+            <div class="side-head">
+              <div>
+                <span class="eyebrow">WATCHLIST</span>
+                <h3>自选监控</h3>
+              </div>
+              <span class="side-note" id="watchCount">0 只</span>
+            </div>
+            <div class="watch-add">
+              <input id="watchInput" type="text" placeholder="输入代码或名称添加自选" autocomplete="off" aria-label="添加自选股">
+              <button id="watchAddBtn" type="button">添加</button>
+              <div class="suggest" id="watchSuggest" hidden></div>
+            </div>
+            <div class="watch-list" id="watchList"></div>
+            <div class="watch-empty" id="watchEmpty" hidden>还没有自选股。添加后，这里会持续显示最新价、涨跌幅与最近一次异动。</div>
+          </section>
+
+          <div class="side-disclaimer">
+            数据来源：新浪财经、腾讯财经公开行情接口。第三方数据可能存在延迟、缺失或中断，请以交易所披露为准。本工具仅作行情监测与信息参考，不构成任何投资建议。
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-left">
+        <span>短线精灵 · A-SHARE PULSE</span>
+        <span class="sep">/</span>
+        <span>全市场扫描 <b id="footStockCount">--</b> 只</span>
+        <span class="sep">/</span>
+        <span>最近扫描 <b id="footScan">--</b></span>
+      </div>
+      <div class="footer-right">
+        <span id="footSources">数据源连接中</span>
+        <button class="text-btn" id="footHelp" type="button">信号口径与免责声明</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 个股详情抽屉 -->
+  <div class="drawer-overlay" id="drawerOverlay" aria-hidden="true"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="个股详情">
+    <div class="drawer-head">
+      <div class="drawer-title">
+        <div class="drawer-name-row">
+          <h2 id="dName">--</h2>
+          <span class="board-tag" id="dBoard">--</span>
+          <span class="code" id="dCode">--</span>
+        </div>
+        <div class="drawer-price-row">
+          <strong id="dPrice">--</strong>
+          <span id="dChange">--</span>
+          <span class="pct-badge" id="dPct">--</span>
+        </div>
+      </div>
+      <div class="drawer-actions">
+        <button class="ghost-btn" id="dAnalyzeBtn" type="button" title="查看该股主力资金与暗盘资金分析">资金分析</button>
+        <button class="ghost-btn" id="dWatchBtn" type="button">＋ 自选</button>
+        <button class="close-btn" id="drawerClose" type="button" aria-label="关闭详情">×</button>
+      </div>
+    </div>
+    <div class="drawer-body" id="drawerBody">
+      <div class="drawer-stats" id="dStats"></div>
+      <div class="stock-themes" id="dThemes"></div>
+      <div class="chart-card">
+        <div class="chart-head">
+          <div class="chart-head-main">
+            <div class="chart-title-row">
+              <h4 id="dChartTitle">分时走势</h4>
+              <div class="chart-tabs" id="dChartTabs" role="tablist" aria-label="图表周期">
+                <button class="ctab active" data-mode="minute" type="button" role="tab" aria-selected="true">分时</button>
+                <button class="ctab" data-mode="day" type="button" role="tab" aria-selected="false">日K</button>
+                <button class="ctab" data-mode="week" type="button" role="tab" aria-selected="false">周K</button>
+                <button class="ctab" data-mode="month" type="button" role="tab" aria-selected="false">月K</button>
+              </div>
+            </div>
+            <div class="chart-legend" id="dChartLegend"></div>
+          </div>
+          <div class="chart-tools">
+            <button class="chip toggle-chip chart-chip-toggle active" id="dChipToggle" type="button" aria-pressed="true" title="叠加筹码分布（获利盘 / 套牢盘）">筹码峰</button>
+            <div class="chart-range"><span id="dChartRange">--</span><button class="mini-link" id="dRefresh" type="button">刷新</button></div>
+          </div>
+        </div>
+        <div class="chart-wrap" id="chartWrap">
+          <canvas id="minuteChart" aria-label="个股走势图"></canvas>
+          <div class="chart-tooltip" id="chartTip" hidden></div>
+          <div class="chart-empty" id="chartEmpty" hidden>分时数据暂不可用，点击“刷新”重试</div>
+        </div>
+        <div class="chip-summary" id="dChipSummary" hidden></div>
+      </div>
+      <div class="drawer-events">
+        <div class="section-title">
+          <h4>今日异动记录</h4>
+          <span id="dEventCount">0 条</span>
+        </div>
+        <div class="d-event-list" id="dEvents"></div>
+      </div>
+      <div class="drawer-foot">分时数据：腾讯财经；异动信号由本地引擎基于公开行情快照计算，部分信号为估算口径，不构成投资建议。</div>
+    </div>
+  </aside>
+
+  <!-- 题材详情抽屉 -->
+  <aside class="drawer theme-drawer" id="themeDrawer" aria-hidden="true" aria-label="题材详情">
+    <div class="drawer-head">
+      <div class="drawer-title">
+        <div class="drawer-name-row"><span class="eyebrow" id="tEyebrow">THEME FLOW · 概念题材</span></div>
+        <div class="drawer-name-row">
+          <h2 id="tName">--</h2>
+          <span class="board-tag" id="tMetaTag">--</span>
+        </div>
+        <div class="drawer-price-row">
+          <strong id="tPct">--</strong>
+          <span id="tFlowToday">--</span>
+          <span class="pct-badge" id="tHeatBadge">热度 --</span>
+        </div>
+      </div>
+      <div class="drawer-actions">
+        <button class="ghost-btn primary-ghost" id="tFilterBtn" type="button">只看该题材异动</button>
+        <button class="close-btn" id="themeClose" type="button" aria-label="关闭题材详情">×</button>
+      </div>
+    </div>
+    <div class="drawer-body" id="themeBody">
+      <div class="drawer-stats" id="tStats"></div>
+      <div class="flow-card">
+        <div class="flow-head">
+          <div>
+            <h4>题材资金流向</h4>
+            <span class="flow-sub">腾讯概念板块口径 · 单位：亿元</span>
+          </div>
+          <span class="flow-updated" id="tFlowUpdated">--</span>
+        </div>
+        <div class="inout-wrap" id="tInout"></div>
+        <div class="flow-bars" id="tFlowBars"></div>
+      </div>
+      <div class="drawer-events theme-stocks">
+        <div class="section-title">
+          <h4>活跃成分股 <span class="section-count" id="tStockCount">--</span></h4>
+          <div class="seg-tabs" id="tStockSortTabs">
+            <button class="seg-tab active" data-sort="flow" type="button">按资金流</button>
+            <button class="seg-tab" data-sort="pct" type="button">按涨幅</button>
+          </div>
+        </div>
+        <div class="theme-stock-list" id="tStocks"></div>
+      </div>
+      <div class="drawer-events">
+        <div class="section-title">
+          <h4>题材异动</h4>
+          <span id="tEventCount">0 条</span>
+        </div>
+        <div class="d-event-list" id="tEvents"></div>
+      </div>
+      <div class="drawer-foot">题材板块、资金流与成分股数据来自腾讯财经概念板块接口；成分股列表按成交额靠前展示；资金流为第三方估算口径，不构成投资建议。</div>
+    </div>
+  </aside>
+
+  <!-- 指定个股分析抽屉 -->
+  <aside class="drawer analysis-drawer" id="analysisDrawer" aria-hidden="true" aria-label="指定个股分析">
+    <div class="drawer-head analysis-head">
+      <div class="drawer-title">
+        <div class="drawer-name-row"><span class="eyebrow">STOCK FLOW LAB · 指定个股分析</span></div>
+        <div class="drawer-name-row">
+          <h2 id="anName">选择一只股票</h2>
+          <span class="board-tag" id="anBoard" hidden>--</span>
+          <span class="code" id="anCode"></span>
+        </div>
+        <div class="drawer-price-row" id="anPriceRow" hidden>
+          <strong id="anPrice">--</strong>
+          <span id="anChange">--</span>
+          <span class="pct-badge" id="anPct">--</span>
+          <span class="an-date" id="anDate"></span>
+        </div>
+      </div>
+      <div class="drawer-actions">
+        <button class="ghost-btn" id="anKlineBtn" type="button" hidden>分时 / K线</button>
+        <button class="ghost-btn" id="anRefreshBtn" type="button" hidden>刷新</button>
+        <button class="close-btn" id="analysisClose" type="button" aria-label="关闭个股分析">×</button>
+      </div>
+    </div>
+    <div class="an-search-bar">
+      <div class="an-search">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+        <input id="analysisInput" type="search" placeholder="输入股票代码或名称，如 600519 / 宁德时代" autocomplete="off" aria-label="搜索要分析的股票">
+        <div class="suggest an-suggest" id="analysisSuggest" hidden></div>
+      </div>
+      <button class="an-go" id="analysisGo" type="button">开始分析</button>
+    </div>
+    <div class="drawer-body" id="analysisBody">
+      <div class="an-empty" id="anEmpty">
+        <div class="an-empty-art" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="52" height="52" fill="none"><rect x="6" y="34" width="10" height="20" rx="2" fill="#e46859"/><rect x="22" y="24" width="10" height="30" rx="2" fill="#d23b2b" opacity=".75"/><rect x="38" y="40" width="10" height="14" rx="2" fill="#2a9a78"/><path d="M8 24l14-10 12 8 16-12" stroke="#c58a2d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>指定个股资金分析</h3>
+        <p>输入股票代码或名称，查看该股 <b>主力资金（超大单 / 大单 / 中单 / 小单）</b> 与 <b>暗盘资金（隐蔽拆单模型估算）</b>，并给出明盘与暗盘的资金合力判断。</p>
+        <div class="an-quick" id="anQuick"></div>
+      </div>
+      <div class="an-content" id="anContent" hidden>
+        <div class="an-verdict" id="anVerdict"></div>
+
+        <div class="an-flow-grid">
+          <div class="an-flow-card main-card">
+            <div class="an-flow-head">
+              <span>主力资金 <em>明盘 · 新浪口径</em></span>
+              <b id="anMainVal">--</b>
+            </div>
+            <div class="an-flow-sub" id="anMainSub">--</div>
+            <div class="an-tier-list" id="anTiers"></div>
+          </div>
+          <div class="an-flow-card dark-card">
+            <div class="an-flow-head">
+              <span>暗盘资金 <em>模型估算</em></span>
+              <b id="anDarkVal">--</b>
+            </div>
+            <div class="an-flow-sub" id="anDarkSub">--</div>
+            <div class="an-dark-meter" id="anDarkMeter"></div>
+          </div>
+        </div>
+
+        <div class="an-card">
+          <div class="an-card-head">
+            <div>
+              <h4>主力资金 · 近 20 日</h4>
+              <span>柱：每日主力净额（超大单 + 大单） · 线：收盘价</span>
+            </div>
+            <div class="an-legend"><span><i class="lg lg-bar-up"></i>净流入</span><span><i class="lg lg-bar-down"></i>净流出</span><span><i class="lg lg-close"></i>收盘价</span></div>
+          </div>
+          <div class="an-chart-wrap" id="anMainWrap">
+            <canvas id="anMainChart" aria-label="近20日主力资金与收盘价"></canvas>
+            <div class="chart-tooltip an-tip" id="anMainTip" hidden></div>
+          </div>
+          <div class="an-chart-foot" id="anMainFoot"></div>
+        </div>
+
+        <div class="an-card">
+          <div class="an-card-head">
+            <div>
+              <h4>暗盘资金 · 今日分时</h4>
+              <span>柱：每分钟暗盘净额 · 线：累计暗盘资金</span>
+            </div>
+            <div class="an-legend"><span><i class="lg lg-bar-up"></i>隐蔽流入</span><span><i class="lg lg-bar-down"></i>隐蔽流出</span><span><i class="lg lg-cum"></i>累计</span></div>
+          </div>
+          <div class="an-chart-wrap" id="anDarkWrap">
+            <canvas id="anDarkChart" aria-label="今日暗盘资金分时曲线"></canvas>
+            <div class="chart-tooltip an-tip" id="anDarkTip" hidden></div>
+          </div>
+          <div class="an-chart-foot" id="anDarkFoot"></div>
+        </div>
+
+        <div class="an-card">
+          <div class="an-card-head">
+            <div>
+              <h4>近 5 日暗盘资金</h4>
+              <span>同一模型逐日估算 · 单位随量级自适应</span>
+            </div>
+            <span class="an-sum5" id="anDarkSum5"></span>
+          </div>
+          <div class="an-day-bars" id="anDarkDays"></div>
+        </div>
+
+        <div class="an-card" id="anThemesCard" hidden>
+          <div class="an-card-head">
+            <div>
+              <h4>所属短线题材</h4>
+              <span>点击查看题材资金流与成分股</span>
+            </div>
+          </div>
+          <div class="an-themes" id="anThemes"></div>
+        </div>
+
+        <div class="an-notes" id="anNotes"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 全部题材弹窗 -->
+  <div class="modal-overlay" id="themeModal" hidden>
+    <div class="modal theme-modal" role="dialog" aria-modal="true" aria-labelledby="themeModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">ALL THEMES</span>
+          <h3 id="themeModalTitle">全部短线题材</h3>
+        </div>
+        <button class="close-btn" id="themeModalClose" type="button" aria-label="关闭题材列表">×</button>
+      </div>
+      <div class="theme-modal-tools">
+        <div class="theme-tabs" id="themeModalTabs" role="tablist" aria-label="全部题材排序">
+          <button class="ttab active" data-sort="heat" type="button">热度榜</button>
+          <button class="ttab" data-sort="inflow" type="button">净流入</button>
+          <button class="ttab" data-sort="outflow" type="button">净流出</button>
+          <button class="ttab" data-sort="pct" type="button">涨幅榜</button>
+          <button class="ttab" data-sort="ratio" type="button">净占比</button>
+        </div>
+        <div class="feed-search theme-search">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+          <input id="themeSearch" type="search" placeholder="搜索题材名称" autocomplete="off" aria-label="搜索题材">
+        </div>
+      </div>
+      <div class="theme-modal-head">
+        <span>排名</span>
+        <span>题材</span>
+        <span>热度</span>
+        <span>涨跌幅</span>
+        <span>主力净流入</span>
+        <span>净占比</span>
+        <span>5日主力</span>
+        <span>龙头股</span>
+      </div>
+      <div class="theme-modal-body" id="themeModalBody"></div>
+      <div class="theme-modal-foot">
+        <span id="themeModalCount">--</span>
+        <button class="more-btn" id="themeLoadMore" type="button" hidden>加载更多</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 信号说明弹窗 -->
+  <div class="modal-overlay" id="helpModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">PLAYBOOK</span>
+          <h3 id="helpTitle">信号口径与使用说明</h3>
+        </div>
+        <button class="close-btn" id="helpClose" type="button" aria-label="关闭说明">×</button>
+      </div>
+      <div class="modal-body" id="helpBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
