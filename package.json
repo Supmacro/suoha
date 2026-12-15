@@ -1,0 +1,16 @@
+{
+  "name": "ashare-pulse",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A股短线精灵 · 全市场实时异动雷达",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "check": "node --check server.js && node --check lib/market.js && node --check lib/engine.js && node --check lib/analytics.js && node --check lib/session.js && node --check lib/themes.js && node --check lib/kline.js && node --check lib/flow.js && node --check public/app.js",
+    "test": "node test/engine.test.mjs && node test/theme.test.mjs && node test/kline.test.mjs && node test/flow.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
