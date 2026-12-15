@@ -1,4 +1,6 @@
 <script setup>
+import "../../public/focus.js";
+import Macro from "./Macro.vue";
 import {
   defineAsyncComponent,
   ref,
@@ -89,7 +91,25 @@ const tabs = [
   "策略实验室",
   "回测中心",
   "每日复盘",
+  "政策与宏观",
 ];
+const macro = ref(null),
+  macroError = ref("");
+let macroTimer;
+async function loadMacro() {
+  try {
+    macro.value = await api("macro");
+    macroError.value = "";
+  } catch {
+    macroError.value = "宏观数据暂时无法更新";
+  }
+}
+watch(
+  () => db.m?.day,
+  (day) => {
+    if (day) loadMacro();
+  },
+);
 const page = ref(0),
   busy = ref(false),
   error = ref(""),
@@ -105,7 +125,10 @@ const page = ref(0),
   draft = ref(),
   rules = ref(""),
   versions = ref([]),
-  result = ref(),
+  strategySignals = ref([]),
+  signalQuery = ref(""),
+  reportMode = ref(""),
+  compareCode = ref(""),
   review = ref(),
   answer = ref(),
   q = ref("今日最强题材有哪些？"),
@@ -167,6 +190,38 @@ const factorNames = {
   themeScore: "题材强度评分",
   breadth: "题材上涨占比",
   theme: "关联题材",
+};
+const factorGroups = {
+  题材与情绪: [
+    "theme",
+    "themeScore",
+    "breadth",
+    "leader",
+    "sentiment",
+    "promotion",
+    "streak",
+  ],
+  动量与资金: [
+    "pct",
+    "previousPct",
+    "ret3",
+    "ret5",
+    "ret10",
+    "volumeRatio",
+    "turnover",
+    "mainInflow",
+  ],
+  趋势与风险: [
+    "close",
+    "MA5",
+    "MA10",
+    "MA20",
+    "MA60",
+    "priorHigh",
+    "range20",
+    "drawdown20",
+    "ATR",
+  ],
 };
 const conditionNames = {
   ...factorNames,
@@ -251,39 +306,64 @@ async function run(fn) {
 }
 function go(i) {
   page.value = i;
+  if (i === 7) loadMacro();
   error.value = "";
   msg.value = "";
   window.scrollTo(0, 0);
-  if (i === 4 && !draft.value) edit(db.strategies[0]);
-  if (i === 6 && !review.value) loadReview(m.value.day);
+  if (i === 4 && !draft.value && db.strategies.length) edit(db.strategies[0]);
+  if (i === 3 && !stock.value && !busy.value && db.stocks.length) searchStock();
+  if (i === 6 && !review.value && m.value) loadReview(m.value.day);
 }
 function detail(t) {
   if (busy.value) return;
   go(1);
   selected.value = t;
+  detailTime.value = "";
   hist.value = [];
   members.value = [];
   run(async () => {
-    members.value = await api("themes/" + t.code + "/stocks");
-    await db.refresh();
+    const [rows, history] = await Promise.all([
+      api("themes/" + t.code + "/stocks"),
+      api("themes/" + t.code + "/history"),
+    ]);
+    if (selected.value?.code !== t.code) return;
+    members.value = rows;
+    detailTime.value = m.value.time;
     selected.value = db.themes.find((x) => x.code === t.code) || t;
-    hist.value = await api("themes/" + t.code + "/history");
+    hist.value = history;
   });
 }
 function inspect(c) {
   if (busy.value) return;
-  go(3);
+  if (page.value !== 3) backPage.value = page.value;
+  page.value = 3;
+  window.scrollTo(0, 0);
   code.value = c;
   stock.value = null;
   run(async () => {
-    stock.value = await api("stocks/" + c + "/factors");
+    const data = await api("stocks/" + c + "/factors");
+    if (code.value === c) stock.value = data;
   });
 }
 async function edit(s) {
   if (!s) return;
   draft.value = { ...s };
   rules.value = JSON.stringify(s.conditions, null, 2);
-  versions.value = await api("strategies/" + s.id + "/versions");
+  versions.value = [];
+  strategySignals.value = [];
+  signalQuery.value = "";
+  try {
+    const [v, signals] = await Promise.all([
+      api("strategies/" + s.id + "/versions"),
+      api("strategies/" + s.id + "/signals"),
+    ]);
+    if (draft.value?.id === s.id) {
+      versions.value = v;
+      strategySignals.value = signals;
+    }
+  } catch (e) {
+    error.value = e.message;
+  }
 }
 function save(copy) {
   run(async () => {
@@ -295,29 +375,214 @@ function save(copy) {
     );
     await db.refresh();
     await edit(s);
+    if (stock.value) stock.value = null;
     msg.value = "已保存 v" + s.version;
   });
 }
 function loadReview(day) {
+  if (
+    reviewDirty.value &&
+    !window.confirm("当前复盘尚未保存，放弃修改并切换日期？")
+  )
+    return;
   run(async () => {
     review.value = await api("reviews/" + day);
+    savedNote.value = review.value.note;
     answer.value = null;
   });
 }
 function test() {
   run(async () => {
-    report.value = await api("backtests", { ...form.value, code: code.value });
+    const symbol = resolveStock();
+    if (!symbol) return;
+    code.value = symbol;
+    const st = db.strategies.find((s) => s.id === form.value.id);
+    if (
+      !form.value.start ||
+      !form.value.end ||
+      form.value.start > form.value.end
+    )
+      throw Error("请检查回测起止日期");
+    if (!st) throw Error("请先选择策略");
+    const payload = { ...form.value, version: st.version, code: symbol };
+    report.value = null;
+    const res = await api("backtests", payload);
+    if (
+      symbol === code.value &&
+      Object.keys(form.value).every((k) => form.value[k] === payload[k])
+    ) {
+      report.value = res;
+      reportMode.value = "本次回测";
+    }
     await db.refresh();
   });
 }
-let timer, stream, soon;
+const parsedRules = computed(() => {
+  try {
+    return JSON.parse(rules.value);
+  } catch {
+    return null;
+  }
+});
+function changeRule(i, key, v) {
+  const root = JSON.parse(rules.value);
+  if (i === -1) root.type = v;
+  else root.children[i][key] = v;
+  rules.value = JSON.stringify(root, null, 2);
+}
+const backPage = ref(null),
+  detailTime = ref(""),
+  savedNote = ref("");
+const reviewDirty = computed(
+  () => review.value && review.value.note !== savedNote.value,
+);
+const currentSignals = computed(() =>
+  db.signals.filter((s) => s.day === m.value?.day),
+);
+const filteredSignals = computed(() => {
+  const all = [
+    ...currentSignals.value.filter((s) => s.strategy === draft.value?.id),
+    ...strategySignals.value,
+  ];
+  return [
+    ...new Map(
+      all.map((s) => [[s.day, s.version, s.code].join("/"), s]),
+    ).values(),
+  ].filter((s) =>
+    (s.code + s.stock + (s.theme || "")).includes(signalQuery.value.trim()),
+  );
+});
+const comparison = computed(
+  () =>
+    m.value?.focus?.top.find((t) => t.code === compareCode.value) ||
+    m.value?.focus?.top[0],
+);
+const matched = computed(() =>
+  [...(stock.value?.strategies || [])].sort(
+    (a, b) => Number(b.matched) - Number(a.matched),
+  ),
+);
+const symbolName = computed(
+  () => db.stocks.find((s) => s[0] === code.value)?.[1],
+);
+function resolveStock() {
+  const q = code.value.trim().toLowerCase();
+  const found = db.stocks.find(
+    ([id, name]) => id === q || id.slice(2) === q || name === q,
+  );
+  if (found) return found[0];
+  if (q && list.value.length === 1) return list.value[0][0];
+  error.value =
+    q && list.value.length
+      ? "匹配多只股票，请从下拉列表选择具体股票"
+      : "请输入有效的股票代码或名称";
+}
+function searchStock() {
+  const id = resolveStock();
+  if (id) inspect(id);
+}
+function backtestFor(s) {
+  const current = db.strategies.find((x) => x.id === s.id);
+  if (!current || current.version !== s.version) {
+    error.value = "策略版本已更新，请刷新个股因子";
+    return;
+  }
+  form.value.id = s.id;
+  form.value.days = s.days;
+  report.value = null;
+  go(5);
+}
+function openReport(r) {
+  run(async () => {
+    const data = await api("backtests/" + r.id);
+    report.value = data;
+    reportMode.value = "历史报告";
+  });
+}
+watch(
+  [code, form],
+  () => {
+    report.value = null;
+    if (stock.value && stock.value.stock.code !== code.value)
+      stock.value = null;
+  },
+  { deep: true, flush: "sync" },
+);
+watch(
+  () => db.strategies.length,
+  (n) => {
+    if (n && page.value === 4 && !draft.value) edit(db.strategies[0]);
+  },
+);
+watch(
+  () => m.value?.day,
+  (d) => {
+    if (d && page.value === 6 && !review.value) loadReview(d);
+  },
+);
+function selectFocus({ detail: item }) {
+  if (item.stock) inspect(item.stock);
+  else {
+    const t = db.themes.find((t) => t.code === item.theme);
+    if (t) detail(t);
+  }
+}
+let timer,
+  stream,
+  soon,
+  focusTimer,
+  overviewBusy = false;
+async function refreshOverview() {
+  if (overviewBusy) return;
+  overviewBusy = true;
+  try {
+    const update = await api("market/overview");
+    if (db.m?.day === update.day && update.at >= db.m.at) db.m = update;
+  } catch {
+    if (db.m?.focus) db.m.focus.stale = true;
+  } finally {
+    overviewBusy = false;
+  }
+}
+watch(
+  () => db.m?.day,
+  (day, old) => {
+    if (old && day !== old) {
+      selected.value = null;
+      stock.value = null;
+      report.value = null;
+    }
+  },
+);
+
 onMounted(async () => {
-  if (native) return;
+  macroTimer = setInterval(() => {
+    if (!document.hidden && db.m) loadMacro();
+  }, 300000);
+  if (native) {
+    focusTimer = setInterval(async () => {
+      if (!document.hidden && !settings.value && db.m && page.value === 0) {
+        try {
+          const focus = await api("market/focus");
+          if (db.m) db.m.focus = focus;
+        } catch {
+          if (db.m?.focus) db.m.focus.stale = true;
+        }
+      }
+    }, 3500);
+    return;
+  }
   await db.refresh();
   timer = setInterval(() => db.refresh(), 15000);
   stream = new EventSource("/api/stream");
   stream.onmessage = (e) => {
     const x = JSON.parse(e.data);
+    const snapshot = x.type === "radar.snapshot" ? x.data : x.focus;
+    if (snapshot && db.m && snapshot.day === db.m.day) db.m.focus = snapshot;
+    if (x.type === "market" && db.m?.day === snapshot?.day && db.m) {
+      if (!document.hidden) refreshOverview();
+      return;
+    }
     if (
       [
         "init",
@@ -335,13 +600,17 @@ onMounted(async () => {
   };
 });
 watch(m, (x) => {
-  if (!form.value.end) {
+  if (x && !form.value.end) {
     form.value.end = x.day;
-    form.value.start = Number(x.day.slice(0, 4)) - 1 + x.day.slice(4);
+    const start = new Date(x.day);
+    start.setUTCFullYear(start.getUTCFullYear() - 1);
+    form.value.start = start.toISOString().slice(0, 10);
     weights.value = { ...x.weights };
   }
 });
 onUnmounted(() => {
+  clearInterval(macroTimer);
+  clearInterval(focusTimer);
   clearTimeout(soon);
   clearInterval(timer);
   stream?.close();
@@ -379,8 +648,11 @@ onUnmounted(() => {
         /></label>
         <div class="row">
           <button class="primary" :disabled="connecting">
-            {{ connecting ? "正在连接…" : "连接并进入" }}</button
-          ><button type="button" v-if="m" @click="settings = false">
+            {{ connecting ? "正在连接…" : "连接并进入" }}</button><button
+            type="button"
+            v-if="m"
+            @click="settings = false"
+          >
             返回
           </button>
         </div>
@@ -394,6 +666,7 @@ onUnmounted(() => {
       <div class="wrap row">
         <button
           v-for="(tab, i) in tabs"
+          :disabled="!m"
           :class="{ on: page === i }"
           @click="go(i)"
         >
@@ -415,6 +688,18 @@ onUnmounted(() => {
       <p v-if="msg">{{ msg }}</p>
       <div v-if="busy" class="loading">正在加载…</div>
       <template v-if="m">
+        <p v-if="macroError" class="alert">
+          {{ macroError }} <button @click="loadMacro">重试</button>
+        </p>
+        <article v-if="page === 7">
+          <Macro
+            mode="full"
+            :data="macro"
+            :day="m.day"
+            :themes="db.themes"
+            @theme="detail"
+          />
+        </article>
         <template v-if="page === 0">
           <div class="indices">
             <div v-for="x in m.indices.slice(0, 4)">
@@ -422,6 +707,15 @@ onUnmounted(() => {
               <strong :class="tone(x.pct)">{{ pct(x.pct) }}</strong>
             </div>
           </div>
+          <article v-if="m.focus" style="margin-bottom: 16px">
+            <mainline-radar
+              :data.prop="m.focus"
+              @select="selectFocus"
+            ></mainline-radar>
+          </article>
+          <article style="margin-bottom: 16px; padding-block: 2px">
+            <Macro mode="home" :data="macro" :day="m.day" @open="go(7)" />
+          </article>
           <section class="summary">
             <div class="hero">
               <small>市场情绪 · {{ m.phase }}期</small>
@@ -549,29 +843,33 @@ onUnmounted(() => {
           </article>
           <article v-if="page === 0">
             <div class="row">
-              <h2>策略信号</h2>
+              <h2>当日策略信号</h2>
               <button @click="go(4)">实验室 →</button>
             </div>
             <div
-              v-for="s in db.signals.slice(0, 8)"
+              v-for="s in currentSignals.slice(0, 8)"
               class="signal"
               @click="inspect(s.code)"
             >
               <b>{{ s.stock }}</b><span>{{ s.name }}</span
               ><small>{{ s.time?.slice(0, 5) }}</small>
             </div>
-            <p v-if="!db.signals.length">等待策略命中</p>
+            <p v-if="!currentSignals.length">等待策略命中</p>
           </article>
           <article v-else-if="selected" class="detail">
             <div class="row">
               <h2>{{ selected.name }}</h2>
-              <button @click="selected = null">关闭 ×</button>
+              <button :disabled="busy" @click="detail(selected)">
+                更新详情</button
+              ><button @click="selected = null">关闭 ×</button>
             </div>
             <p>
-              {{ selected.phase }}期 · 上涨占比 {{ pct(selected.breadth) }} ·
-              评分样本 {{ selected.n }} · 详情 {{ members.length }} /
+              {{ detailTime }} 快照 · {{ selected.phase }}期 · 上涨占比
+              {{ pct(selected.breadth) }} · 评分样本 {{ selected.n }} · 详情
+              {{ members.length }} /
               {{ selected.total || "未知" }}
             </p>
+            <Macro mode="related" :data="macro" :context="[selected.name]" />
             <div v-for="(v, k) in selected.parts" class="bar">
               <span>{{ names[k] }}</span><progress
                 :value="v || 0"
@@ -591,6 +889,52 @@ onUnmounted(() => {
             </div>
           </article>
         </div>
+        <article v-if="page === 2 && comparison" class="compare">
+          <div class="row filters">
+            <h2>主线候选对比</h2>
+            <button
+              v-for="t in m.focus.top"
+              :class="{ on: t.code === comparison.code }"
+              @click="compareCode = t.code"
+            >
+              {{ t.name }}
+            </button>
+          </div>
+          <p>
+            同题材内比较，超额为个股涨幅减去其余样本平均涨幅。未采集的联动显示为
+            —。
+          </p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>股票</th>
+                  <th>候选分</th>
+                  <th>涨跌幅</th>
+                  <th>相对题材</th>
+                  <th>距日高回撤</th>
+                  <th>随后异动</th>
+                  <th>观察高度</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="s in comparison.picks" @click="inspect(s.code)">
+                  <td>{{ s.name }} · {{ s.code }}</td>
+                  <td>
+                    <b>{{ s.score }}</b>
+                  </td>
+                  <td :class="tone(s.pct)">{{ pct(s.pct) }}</td>
+                  <td :class="tone(s.relative)">{{ pct(s.relative) }}</td>
+                  <td>
+                    {{ s.pullback == null ? "—" : fmt(s.pullback) + "%" }}
+                  </td>
+                  <td>{{ s.start == null ? "—" : s.follow + " 只" }}</td>
+                  <td>{{ s.height ? s.height + " 板" : "—" }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
         <article v-if="page === 2">
           <h2>涨停梯队 · 同高度按成交额排序</h2>
           <p>
@@ -621,17 +965,20 @@ onUnmounted(() => {
         </article>
         <article v-if="[3, 5].includes(page)">
           <div class="row filters">
-            <input
+            <button v-if="page === 3 && backPage != null" @click="go(backPage)">
+              ← {{ tabs[backPage] }}</button
+            ><input
               v-model="code"
               list="stocks"
               placeholder="股票代码或名称"
-              @keyup.enter="inspect(list[0]?.[0] || code)"
+              @keyup.enter="page === 5 ? test() : searchStock()"
             /><datalist id="stocks">
               <option v-for="s in list" :value="s[0]">
                 {{ s[1] }}
               </option></datalist
-            ><button @click="inspect(list[0]?.[0] || code)">查看因子</button
-            ><button v-if="page === 3" @click="go(5)">策略回测 →</button>
+            ><button @click="searchStock()">查看因子</button
+            ><button v-if="page === 3" @click="go(5)">策略回测 →</button
+            ><b v-if="symbolName">{{ symbolName }}</b>
           </div>
           <template v-if="page === 3 && stock"
             ><div class="row">
@@ -661,23 +1008,54 @@ onUnmounted(() => {
                 stock.themes.themes.map((t) => t.name).join(" · ") ||
                 "暂无关联题材"
               }}
-              · 日线来源：{{
+              · 快照 {{ stock.day }} {{ stock.time }} · 日线来源：{{
                 { tencent: "腾讯财经", sina: "新浪财经" }[stock.source] ??
                 stock.source
               }}
             </p>
+            <Macro
+              mode="related"
+              :data="macro"
+              :context="
+                [
+                  stock.stock.name,
+                  stock.themes.industry?.name,
+                  ...stock.themes.themes.map((t) => t.name),
+                ].filter(Boolean)
+              "
+            />
             <Plot kind="k" :rows="stock.bars" />
-            <div class="metrics">
-              <div v-for="(v, k) in stock.factors" :key="k">
-                <small>{{ factorNames[k] ?? k }}</small>
-                <b>{{ factorValue(k, v) }}</b>
+            <section
+              v-for="(keys, group) in factorGroups"
+              :key="group"
+              class="factors"
+            >
+              <h3>{{ group }}</h3>
+              <div class="metrics">
+                <div v-for="k in keys" :key="k">
+                  <small>{{ factorNames[k] ?? k }}</small>
+                  <b>{{ factorValue(k, stock.factors[k]) }}</b>
+                </div>
               </div>
-            </div>
+            </section>
             <h3>策略匹配</h3>
-            <details v-for="s in stock.strategies">
+            <p>
+              {{ matched.filter((s) => s.matched).length }} /
+              {{ matched.length }} 命中 · 展开查看条件及对应回测
+            </p>
+            <details v-for="s in matched" :key="s.id">
               <summary>
-                {{ s.matched ? "✓ 命中" : "未命中" }} · {{ s.name }}
+                <strong :class="{ green: s.matched }">{{
+                  s.matched
+                    ? "✓ 命中"
+                    : s.reasons.some((r) => r.actual == null)
+                      ? "数据不足"
+                      : "未命中"
+                }}</strong>
+                · {{ s.name }} v{{ s.version }} ·
+                {{ s.enabled ? "监控中" : "已停用" }}
               </summary>
+              <button @click="backtestFor(s)">回测此策略</button>
               <p v-for="r in s.reasons">
                 {{ r.pass ? "✓" : "×" }} {{ conditionText(r.condition) }} · 实际
                 {{ fmt(r.actual) }} · 目标 {{ fmt(r.target) }}
@@ -685,7 +1063,8 @@ onUnmounted(() => {
             </details></template
           >
           <template v-if="page === 5"
-            ><div class="fields">
+            ><p>比例按小数填写，例如 0.5 表示 50%，0.0003 表示万分之三。</p>
+            <div class="fields">
               <label
                 >策略<select
                   v-model="form.id"
@@ -722,15 +1101,30 @@ onUnmounted(() => {
             </p>
             <template v-if="report"
               ><h2>
-                {{ report.opts.code }} · {{ report.strategy.name }} v{{
-                  report.strategy.version
-                }}
+                {{ reportMode }} · {{ report.opts.code }} ·
+                {{ report.strategy.name }} v{{ report.strategy.version }}
               </h2>
               <p>
-                {{ report.source }} · {{ report.curve[0].date }} 至
-                {{ report.curve.at(-1).date }} · 缺因子 {{ report.missing }} 天
-                · 未成交 {{ report.blocked }} 次 ·
+                {{ report.source === "tencent" ? "腾讯财经" : "新浪财经" }} ·
+                持有 {{ report.opts.days }} 日 · 初始
+                {{ report.opts.capital }} 元 · 仓位
+                {{ fmt(report.opts.position * 100) }}% ·
+                {{ report.curve[0].date }} 至 {{ report.curve.at(-1).date }} ·
+                缺因子 {{ report.missing }} 天 · 未成交 {{ report.blocked }} 次
+                ·
                 {{ report.holding ? "期末有持仓" : "期末空仓" }}
+              </p>
+              <p class="quality" v-if="report.missing || !report.trades.length">
+                因子完整 {{ report.curve.length - report.missing }} /
+                {{ report.curve.length }} 日。{{
+                  report.missing
+                    ? "缺失条件不能命中，结果受数据覆盖限制。"
+                    : ""
+                }}{{
+                  !report.trades.length
+                    ? "区间内没有已平仓交易，无法评估胜率。"
+                    : ""
+                }}
               </p>
               <div class="metrics">
                 <div v-for="(v, k) in report.metrics">
@@ -771,23 +1165,25 @@ onUnmounted(() => {
               </div></template
             >
             <h3>历史对比</h3>
-            <div
-              class="signal"
-              v-for="r in db.reports"
-              @click="
-                run(async () => (report = await api('backtests/' + r.id)))
-              "
-            >
+            <p v-if="!db.reports.length">尚无回测记录。</p>
+            <div class="signal" v-for="r in db.reports" @click="openReport(r)">
               {{ r.opts.code }} · {{ r.strategy.name }} v{{
                 r.strategy.version
               }}
-              · {{ r.opts.days }} 日 <b>{{ pct(r.metrics.total) }}</b>
+              · {{ r.opts.start }} 至 {{ r.opts.end }} · 持有
+              {{ r.opts.days }} 日 · 回撤 {{ r.metrics.maxDD }}%
+              <b>{{ pct(r.metrics.total) }}</b>
             </div></template
           >
         </article>
         <div class="grid" v-if="page === 4 && draft">
           <article>
-            <h2>规则与版本</h2>
+            <div class="row filters">
+              <h2>规则与版本</h2>
+              <button @click="backtestFor(draft)">
+                回测已保存版本 v{{ draft.version }}
+              </button>
+            </div>
             <p>
               技术因子监控覆盖热门领涨股、涨停池前排和自选监控股，已缓存
               {{ m.covered }} 只。行情及题材条件扫描全市场，排除 ST 和新股。
@@ -813,7 +1209,45 @@ onUnmounted(() => {
             </div>
             <label
               ><input type="checkbox" v-model="draft.enabled" /> 启用监控</label
-            ><textarea rows="14" v-model="rules"></textarea>
+            >
+            <section
+              v-if="
+                Array.isArray(parsedRules?.children) &&
+                parsedRules.children.every(
+                  (x) => x?.field && !Array.isArray(x.value),
+                )
+              "
+            >
+              <div class="row filters">
+                <h3>触发条件</h3>
+                <select
+                  :value="parsedRules.type"
+                  @change="changeRule(-1, 'type', $event.target.value)"
+                >
+                  <option value="AND">全部满足</option>
+                  <option value="OR">任一满足</option>
+                </select>
+              </div>
+              <div class="rule" v-for="(r, i) in parsedRules.children">
+                <b
+                  >{{ r.offset ? "前" + r.offset + "日 " : ""
+                  }}{{ factorNames[r.field] || r.field }}</b
+                ><span>{{ conditionNames[r.operator] || r.operator }}</span>
+                <input
+                  v-if="typeof r.value === 'number'"
+                  type="number"
+                  step="any"
+                  :aria-label="factorNames[r.field] + '阈值'"
+                  :value="r.value"
+                  @change="changeRule(i, 'value', $event.target.valueAsNumber)"
+                /><span v-else>{{ factorNames[r.value] || r.value }}</span>
+              </div>
+            </section>
+            <details>
+              <summary>高级编辑 · JSON 条件</summary>
+              <textarea rows="14" v-model="rules"></textarea>
+            </details>
+            <p v-if="!parsedRules" class="alert">条件格式有误，请检查 JSON。</p>
             <div class="row filters">
               <button class="primary" @click="save(false)">保存新版本</button
               ><button @click="save(true)">另存策略</button
@@ -834,9 +1268,17 @@ onUnmounted(() => {
             </div>
           </article>
           <article>
-            <h2>信号记录</h2>
+            <h2>{{ draft.name }} · 信号记录</h2>
+            <p>
+              该策略各版本 · 最近 300 条内匹配 {{ filteredSignals.length }} 条
+            </p>
+            <input v-model="signalQuery" placeholder="按股票或题材筛选" />
+            <p v-if="!filteredSignals.length">暂无匹配信号</p>
             <div class="scroll">
-              <details v-for="s in db.signals">
+              <details
+                v-for="s in filteredSignals"
+                :key="[s.day, s.version, s.code].join()"
+              >
                 <summary>
                   {{ s.stock }} · {{ s.name }} v{{ s.version }} · {{ s.day }}
                 </summary>
@@ -864,9 +1306,15 @@ onUnmounted(() => {
               </select>
             </div>
             <p>{{ review.text }}</p>
+            <details>
+              <summary>政策与经济背景 · 当日可得资料</summary>
+              <Macro mode="review" :day="review.day" :data="review.macro" />
+            </details>
+            <small v-if="reviewDirty">复盘笔记尚未保存</small>
             <textarea
               rows="6"
               placeholder="记录判断、失误与待验证问题"
+              :disabled="busy"
               v-model="review.note"
             ></textarea
             ><button
@@ -877,6 +1325,7 @@ onUnmounted(() => {
                     day: review.day,
                     note: review.note,
                   });
+                  savedNote = review.note;
                   msg = '复盘已保存';
                 })
               "

@@ -1,3 +1,5 @@
+import { ThemeRadar } from "../../packages/research/radar.ts";
+import { themeIndex } from "./theme-index.ts";
 import {
   overview,
   rankTheme,
@@ -7,6 +9,9 @@ import {
 import { evaluate } from "../../packages/research/strategy.ts";
 import { getKline } from "../../lib/kline.js";
 export function monitor(state, service, store, emit) {
+  const radar = new ThemeRadar(),
+    membership = themeIndex(service, store);
+  let priorScores: Map<string, number>[] = [];
   let current: any,
     previous: any,
     day = "",
@@ -37,6 +42,15 @@ export function monitor(state, service, store, emit) {
     const now = Date.now();
     if (day !== state.quoteDate) {
       day = state.quoteDate;
+      priorScores = store.db
+        .prepare(
+          "SELECT json_extract(body,'$.themes') AS themes FROM records WHERE kind='market' AND id<? AND json_extract(body,'$.closed')=1 ORDER BY id DESC LIMIT 5",
+        )
+        .all(day)
+        .map(
+          (row: any) =>
+            new Map(JSON.parse(row.themes).map((t) => [t.code, t.score])),
+        );
       previous = store.list("market", 10).find((x) => x.day < day && x.closed);
       if (previous) {
         let date = new Date(day);
@@ -56,23 +70,65 @@ export function monitor(state, service, store, emit) {
     const market = overview(rows, previous);
     const old = new Map(previous?.themes.map((x) => [x.code, x]));
     const w = store.get("config", "weights") || weights;
-    const members = new Map();
+    const { map: members, pending } = membership(day, state.stocksMap);
     const themes = service.concepts
       .map((b) => {
-        const a = (
-          service.selectedCodes?.includes(b.code)
-            ? (service.boardCache.get(b.code)?.rows ?? [])
-            : []
-        )
-          .map((x) => state.stocksMap.get(x.code))
-          .filter((s) => s?.active && !s._staleSina);
-        members.set(b.code, a);
+        const a = pending.has(b.code) ? [] : (members.get(b.code) ?? []);
         return rankTheme(b, a, old.get(b.code), w);
       })
       .sort((a, b) => b.score - a.score);
+
+    const validSession =
+      !!state.session?.isTrading &&
+      !state.session.staleData &&
+      state.session.date === day &&
+      !!state.indices?.[0]?.dataTime &&
+      state.indices[0].dataDate === day &&
+      !state.meta.sources?.sina?.failedPages &&
+      !state.lastError &&
+      !service.error &&
+      !!service.ready;
+    const clockSeconds = (time) =>
+      String(time)
+        .split(":")
+        .reduce((s, n) => 60 * s + Number(n), 0);
+    const lag = Math.abs(
+      clockSeconds(state.session?.time) - clockSeconds(state.quoteTime),
+    );
+    const { incoming, ...focus } = radar.scan({
+      day,
+      at: state.meta.lastScanAt || now,
+      time: state.quoteTime,
+      live: validSession && lag <= 30,
+      stocks: rows,
+      themes,
+      members,
+      pending,
+      limits: market.limits,
+      history: priorScores,
+      saved: radar.day !== day ? (store.get("radar-events", day) ?? []) : [],
+    });
+    const provisional = (x) => ({ ...x, provisional: pending.has(x.code) });
+    state.focus = {
+      ...focus,
+      top: focus.top.map(provisional),
+      pending: pending.size,
+      stale: !!state.session?.isTrading && (!validSession || !(lag <= 30)),
+    };
+    for (const code of pending) members.delete(code);
+    if (incoming.length) {
+      store.put("radar-events", day, radar.alerts);
+      emit({
+        type: "radar.alert",
+        timestamp: now,
+        id: String(now),
+        data: incoming.slice(0, 5),
+      });
+    }
+    if (force) emit({ type: "radar.snapshot", data: state.focus });
     index.clear();
     for (const t of themes)
-      for (const s of members.get(t.code))
+      for (const s of members.get(t.code) ?? [])
         if (!index.has(s.code)) index.set(s.code, t);
     const leaders = rows
       .filter((s) => market.limits[s.code])
@@ -161,6 +217,7 @@ export function monitor(state, service, store, emit) {
         data: { count: hits.length, signals: hits.slice(0, 10) },
       });
     if (
+      (themes.length > 0 || !store.get("summary", day)?.top?.length) &&
       (force ||
         !lastSave ||
         now - lastSave >= 60000 ||
@@ -175,6 +232,7 @@ export function monitor(state, service, store, emit) {
     if (force || bars.size === 0) {
       for (const code of [
         ...store.list("watch").map((x) => x.code),
+        ...focus.top.flatMap((t) => t.picks.map((s) => s.code)),
         ...themes.slice(0, 30).map((t) => t.leader?.code),
         ...leaders.slice(0, 20).map((s) => s.code),
       ])

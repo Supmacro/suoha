@@ -103,6 +103,7 @@ function marketPayload() {
     session: state.session,
     indices: state.indices,
     breadth: state.breadth,
+    focus: state.lastError && state.focus ? {...state.focus,live:false,ready:false,stale:true} : state.focus,
     radar: buildRadar(state.counts),
     groupCounts: buildGroupCounts(state.counts),
     hot: hotWithTags(),
@@ -113,6 +114,7 @@ function marketPayload() {
 function initPayload() {
   return {
     type: 'init',
+    focus: state.focus,
     ready: state.ready,
     feed: state.feed,
     counts: state.counts,
@@ -600,6 +602,7 @@ server.listen(PORT, HOST, () => {
   console.log(`  ➜  http://localhost:${PORT}`);
   console.log(`  ➜  数据源：新浪财经（全市场快照） + 腾讯财经（资金/量比/分时/题材板块）`);
   console.log(`  ➜  启动扫描与题材数据加载中...\n`);
+  research.startMacro();
   scanOnce();
   refreshThemesLoop();
 });

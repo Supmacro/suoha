@@ -406,3 +406,39 @@ input:not([type="checkbox"]) {
     padding-bottom: calc(36px + env(safe-area-inset-bottom));
   }
 }
+
+.compare {
+  margin-bottom: 18px;
+}
+.factors {
+  border-top: 1px solid #e4ece9;
+}
+.factors h3 {
+  margin: 14px 0 0;
+  color: #16685b;
+}
+.factors .metrics {
+  padding: 12px 0 18px;
+}
+.factors .metrics b {
+  font-size: 17px;
+}
+.rule {
+  display: grid;
+  grid-template-columns: 1.6fr 64px 1fr;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.rule input {
+  width: 100%;
+}
+.quality {
+  background: #fffae8;
+  border-left: 3px solid #c28c35;
+  padding: 10px;
+  color: #805216;
+}
+details button {
+  margin-top: 10px;
+}

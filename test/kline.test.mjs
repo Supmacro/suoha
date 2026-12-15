@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { computeChips } from '../lib/kline.js';
+import { computeChips, aggregateDailyBars } from '../lib/kline.js';
 
 function makeBars(n, fn) {
   const bars = [];
@@ -92,3 +92,18 @@ assert.equal(halted.lookback, 40);
 assert.equal(halted.activeDays, 30);
 
 console.log('kline.test.mjs OK');
+
+// 跨年同周、跨月、节后首个交易日及未结束周期
+const days = [
+  { d: '2024-12-31', o: 8, c: 9, h: 11, l: 7, v: 12 },
+  { d: '2025-01-02', o: 9, c: 10, h: 10, l: 6, v: 18 },
+  { d: '2025-01-06', o: 10, c: 12, h: 13, l: 10, v: 25 },
+];
+assert.deepEqual(aggregateDailyBars(days, 'week'), [
+  { d: '2025-01-02', o: 8, c: 10, h: 11, l: 6, v: 30, pct: 0 },
+  { ...days[2], pct: 20 },
+]);
+assert.deepEqual(aggregateDailyBars(days, 'month'), [
+  { ...days[0], pct: 0 },
+  { d: '2025-01-06', o: 9, c: 12, h: 13, l: 6, v: 43, pct: 33.33 },
+]);

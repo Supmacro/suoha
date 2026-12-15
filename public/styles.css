@@ -1807,3 +1807,8 @@ button:focus-visible, input:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
+
+#focusRadar { padding: 15px 17px; }
+@media (max-width: 620px) { #focusRadar { padding: 12px; } }
+
+@media(max-width: 760px){ .topbar-actions a.top-btn{width:auto;padding:0 7px;font-size:11px;white-space:nowrap} .topbar-actions{gap:5px} }

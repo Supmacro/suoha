@@ -130,12 +130,25 @@ export function pushRoutes(route, store) {
     return clean(d);
   });
   return async (event) => {
-    if (event.type !== "strategy.signal") return;
-    const title = "SUOHA · " + event.data.count + " 条新研究信号";
-    const body = event.data.signals
-      .slice(0, 3)
-      .map((s) => s.stock + " " + s.name)
-      .join("、");
+    if (event.type !== "strategy.signal" && event.type !== "radar.alert")
+      return;
+    const focus =
+      event.type === "radar.alert"
+        ? event.data.filter((x) => x.level !== "A")
+        : null;
+    if (focus && !focus.length) return;
+    const title = focus
+      ? "SUOHA · 主线雷达"
+      : "SUOHA · " + event.data.count + " 条新研究信号";
+    const body = focus
+      ? focus
+          .slice(0, 3)
+          .map((x) => x.name + " " + x.type + " · " + x.stock)
+          .join("、")
+      : event.data.signals
+          .slice(0, 3)
+          .map((s) => s.stock + " " + s.name)
+          .join("、");
     for (const d of list().filter((x) => x.enabled && ready(x.platform))) {
       try {
         await (d.platform === "ios" ? ios : android)(d, title, body);

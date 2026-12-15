@@ -1,3 +1,12 @@
+import './focus.js';
+const mainline = document.createElement('mainline-radar');
+document.getElementById('focusRadar').append(mainline);
+mainline.addEventListener('select', ({detail}) => {
+  if (detail.stock) openDrawer(detail.stock);
+  if (detail.theme) openTheme(detail.theme);
+});
+function renderFocus(snapshot) {mainline.data = snapshot;}
+
 /* =========================================================
    短线精灵 · A-SHARE PULSE — 前端应用
    纯原生 ES Module，无外部依赖
@@ -1649,7 +1658,8 @@ function refreshChartView() {
   for (const b of view) { if (b.h > hi) hi = b.h; if (b.l < lo) lo = b.l; }
   const firstOpen = view[0].o > 0 ? view[0].o : view[0].c;
   const chg = firstOpen > 0 ? (view[view.length - 1].c / firstOpen - 1) * 100 : 0;
-  $('dChartRange').textContent = `高 ${fmtPrice(hi)} · 低 ${fmtPrice(lo)} · 区间 ${fmtPct(chg)}`;
+  const origin = kl.source === "sina" ? (mode === "day" ? "新浪不复权" : "新浪日线合成·不复权") : "";
+  $('dChartRange').textContent = `高 ${fmtPrice(hi)} · 低 ${fmtPrice(lo)} · 区间 ${fmtPct(chg)}${origin ? " · " + origin : ""}`;
   requestAnimationFrame(() => { drawChart(); setTimeout(drawChart, 60); });
 }
 
@@ -3159,7 +3169,7 @@ function initHelp() {
     <div class="guide-section">
       <h4><span class="guide-num">03</span>分时 / K线与筹码峰口径</h4>
       <ul class="guide-notes">
-        <li><b>K 线周期：</b>个股详情图表区可切换 分时 / 日K / 周K / 月K。K 线来自腾讯财经前复权接口（日线失败时回退新浪日线），日K 展示最近 120 根、周K 80 根、月K 48 根，并叠加 MA5 / MA10 / MA20 / MA60 均线；悬停可查看开高低收、涨跌幅、振幅、成交量与均线值。</li>
+        <li><b>K 线周期：</b>个股详情图表区可切换 分时 / 日K / 周K / 月K。K 线来自腾讯财经前复权接口（失败时采用新浪不复权日线，按自然周、月合成周K、月K），日K 展示最近 120 根、周K 80 根、月K 48 根，并叠加 MA5 / MA10 / MA20 / MA60 均线；悬停可查看开高低收、涨跌幅、振幅、成交量与均线值。</li>
         <li><b>筹码峰（CYQ）：</b>基于近 180 个交易日的日线 OHLC 与换手率，采用「换手衰减 + 三角形分布」模型估算：每日老筹码按当日换手率衰减（保留 1 − 换手率），新增筹码在当日 [最低价, 最高价] 区间按三角形分布（峰值位于当日均价 (高+低+收)/3）铺开；换手率 = 成交量 ÷ 流通股本（流通股本由行情快照的流通市值 ÷ 现价推算）。</li>
         <li><b>筹码指标：</b>获利比例 = 现价下方筹码占比；平均成本 = 筹码加权平均价；90% / 70% 成本区间为 5%–95% / 15%–85% 分位价，集中度 = (高 − 低) ÷ (高 + 低)。图表右侧筹码峰与价格轴共用刻度，红柱为获利盘、绿柱为套牢盘，虚线为平均成本。</li>
         <li><b>局限：</b>不同行情软件的换手衰减系数与分布假设不同，筹码峰为近似估算而非真实持仓数据；分时与 K 线切换、筹码开关不影响分时数据本身。</li>
@@ -3187,7 +3197,7 @@ function initHelp() {
     <div class="guide-section">
       <h4><span class="guide-num">06</span>数据来源与已知局限</h4>
       <ul class="guide-notes">
-        <li><b>行情快照：</b>新浪财经全市场接口（覆盖沪深北、ST 与北交所）；<b>量比、主力净流入、换手与市值：</b>腾讯财经排行接口；<b>指数、个股分时与 K 线：</b>腾讯财经行情接口（日线备用新浪）；<b>题材板块、题材资金流与成分股：</b>腾讯财经概念/行业板块接口；<b>个股分层资金流：</b>新浪财经资金流向接口。均为第三方公开数据，可能存在延迟、缺失或短时中断，请以交易所及券商终端为准。</li>
+        <li><b>行情快照：</b>新浪财经全市场接口（覆盖沪深北、ST 与北交所）；<b>量比、主力净流入、换手与市值：</b>腾讯财经排行接口；<b>指数、个股分时与 K 线：</b>腾讯财经行情接口（备用新浪日线及其合成周线、月线）；<b>题材板块、题材资金流与成分股：</b>腾讯财经概念/行业板块接口；<b>个股分层资金流：</b>新浪财经资金流向接口。均为第三方公开数据，可能存在延迟、缺失或短时中断，请以交易所及券商终端为准。</li>
         <li><b>非逐笔成交：</b>“大笔买入 / 大笔卖出”由 1 分钟成交额增量与价格方向估算，无法识别逐笔主动买卖方向；列表页与题材模块的主力资金为腾讯口径估算值，个股分析的暗盘资金为量价模型估算值，不同数据商口径可能不同。</li>
         <li><b>3 秒采样：</b>两次扫描之间的瞬时脉冲可能被平滑或漏检；1 分钟 / 3 分钟窗口在服务器启动约 1–3 分钟后才逐步可用，因此启动初期以快照信号与涨跌停状态信号为主。</li>
         <li><b>题材局限：</b>概念板块成分与分类由第三方维护，可能存在调整、重叠或滞后；热门题材标签仅覆盖预取的热门题材成分股，未覆盖的股票以行业标签兜底；题材热度与资金流不构成任何买卖依据。</li>
@@ -3321,6 +3331,7 @@ function renderMeta() {
 }
 
 function applyInit(msg) {
+  renderFocus(msg.focus);
   if (state.themeCode) closeThemeDrawer();
   if (!$('themeModal').hidden) { $('themeModal').hidden = true; state.themeModalToken++; }
   state.ready = Boolean(msg.ready);
@@ -3367,6 +3378,7 @@ function applyInit(msg) {
 }
 
 function applyMarket(msg) {
+  if(msg.focus)renderFocus(msg.focus);
   applyMeta(msg);
   if (Array.isArray(msg.indices)) state.indices = msg.indices;
   if (msg.breadth) state.breadth = msg.breadth;
@@ -3429,6 +3441,11 @@ function handleSignals(events, market) {
 }
 
 function handleMessage(msg) {
+  if (msg?.type==='radar.alert') {
+    if(state.soundOn && !state.paused && msg.data.some(a=>a.level!=='A')) playBeep();
+    return;
+  }
+  if(msg?.type==='radar.snapshot'){renderFocus(msg.data);return;}
   if (!msg || !msg.type) return;
   if (msg.type === 'ping') {
     if (msg.now) state.serverOffset = msg.now - Date.now();

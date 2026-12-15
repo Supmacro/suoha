@@ -1,14 +1,14 @@
 {
   "name": "ashare-pulse",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "A股短线精灵 · 全市场实时异动雷达",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check lib/market.js && node --check lib/engine.js && node --check lib/analytics.js && node --check lib/session.js && node --check lib/themes.js && node --check lib/kline.js && node --check lib/flow.js && node --check public/app.js && tsc --noEmit",
-    "test": "node test/engine.test.mjs && node test/theme.test.mjs && node test/kline.test.mjs && node test/flow.test.mjs && node --test test/v2.test.mjs",
+    "check": "node --check server.js && node --check lib/market.js && node --check lib/engine.js && node --check lib/analytics.js && node --check lib/session.js && node --check lib/themes.js && node --check lib/kline.js && node --check lib/flow.js && node --check public/app.js && node --check public/focus.js && tsc --noEmit",
+    "test": "node test/engine.test.mjs && node test/theme.test.mjs && node test/kline.test.mjs && node test/flow.test.mjs && node --test test/v2.test.mjs test/radar.test.mjs test/macro.test.mjs",
     "build": "pnpm --filter @suoha/web build",
     "prestart": "pnpm run build",
     "mobile": "pnpm run build && cd apps/mobile && node setup.mjs",

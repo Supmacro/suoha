@@ -66,6 +66,7 @@ export async function api(
   if (!r.ok) throw Error(x.error || "请求失败");
   return x;
 }
+let requestId = 0;
 export const useMarket = defineStore("market", {
   state: () => ({
     m: null,
@@ -80,32 +81,43 @@ export const useMarket = defineStore("market", {
   }),
   actions: {
     async refresh() {
+      const id = ++requestId;
       try {
-        const [m, themes, leaders, signals, strategies, reviews, reports] =
-          await Promise.all(
-            [
-              "market/overview",
-              "themes/ranking",
-              "market/leaderboard",
-              "signals",
-              "strategies",
-              "reviews",
-              "backtests",
-            ].map((x) => api(x)),
-          );
-        this.$patch({
-          m,
-          themes,
-          leaders,
-          signals,
-          strategies,
-          reviews,
-          reports,
-          error: m.error || m.themeError || "",
+        const m = await api("market/overview");
+        if (id !== requestId) return;
+        const newDay = this.m?.day !== m.day;
+        this.m = m;
+        this.error = m.error || m.themeError || "";
+        if (newDay) {
+          this.themes = [];
+          this.leaders = [];
+          this.signals = [];
+          this.stocks = [];
+        }
+        const paths = {
+          themes: "themes/ranking",
+          leaders: "market/leaderboard",
+          signals: "signals?day=" + m.day,
+          strategies: "strategies",
+          reviews: "reviews",
+          reports: "backtests",
+        };
+        if (newDay || !this.stocks.length) paths["stocks"] = "stocks";
+        const results = await Promise.allSettled(
+          Object.values(paths).map((path) => api(path)),
+        );
+        if (id !== requestId) return;
+        Object.keys(paths).forEach((key, i) => {
+          const result = results[i];
+          if (result.status === "fulfilled")
+            this[key] = key === "stocks" ? result.value.stocks : result.value;
+          else {
+            if (newDay) this[key] = [];
+            this.error = result.reason.message;
+          }
         });
-        if (!this.stocks.length) this.stocks = (await api("stocks")).stocks;
       } catch (e) {
-        this.error = e.message;
+        if (id === requestId) this.error = e.message;
       }
     },
   },
